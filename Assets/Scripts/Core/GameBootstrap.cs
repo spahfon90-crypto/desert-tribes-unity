@@ -58,6 +58,7 @@ namespace DesertTribes
             }
             cam.farClipPlane = 400f;
             cam.fieldOfView = 50f;
+            cam.clearFlags = CameraClearFlags.Skybox;
             cam.backgroundColor = new Color(0.98f, 0.62f, 0.38f);
             CameraController cameraController = camGo.GetComponent<CameraController>()
                 ?? camGo.AddComponent<CameraController>();

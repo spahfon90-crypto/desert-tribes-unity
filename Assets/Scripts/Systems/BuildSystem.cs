@@ -26,19 +26,8 @@ namespace DesertTribes
             _ghost = GameObject.CreatePrimitive(PrimitiveType.Cube);
             _ghost.name = "PlacementGhost";
             _ghost.transform.localScale = new Vector3(3.6f, 2.6f, 3.6f);
-            Material mat = new Material(Shader.Find("Standard"))
-            {
-                color = new Color(0.3f, 0.9f, 0.4f, 0.45f)
-            };
-            mat.SetFloat("_Mode", 3f);
-            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetInt("_ZWrite", 0);
-            mat.DisableKeyword("_ALPHATEST_ON");
-            mat.EnableKeyword("_ALPHABLEND_ON");
-            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
-            mat.renderQueue = 3000;
-            _ghost.GetComponent<Renderer>().sharedMaterial = mat;
+            _ghost.GetComponent<Renderer>().sharedMaterial =
+                MaterialFactory.Transparent("PlacementGhost", new Color(0.3f, 0.9f, 0.4f, 0.45f));
             PrimitiveBuilder.RemoveCollider(_ghost);
             GameManager.Instance.ShowMessage("اضغط على الرمل لوضع " + Balance.BuildingNameAr(type) +
                 " — التكلفة " + Balance.BuildingGoldCost(type) + " ذهب");

@@ -7,9 +7,9 @@ namespace DesertTribes
     /// <summary>
     /// Arabic HUD built entirely from code (no prefabs).
     /// Game name: قبائل الصحراء — إعداد: عوض شامي — صاحب الفكرة
-    /// Note: Unity's legacy Text does not shape Arabic letters. For production,
-    /// import an Arabic font + TextMeshPro (or an Arabic reshaper) and swap the
-    /// font in MakeText. Strings are kept as proper Arabic so that swap is drop-in.
+    /// Unity's legacy Text neither shapes Arabic nor lays it out right-to-left,
+    /// so every string passes through ArabicReshaper.Fix at display time (see
+    /// SetText). Game strings stay in proper logical Arabic everywhere else.
     /// </summary>
     public class HudUI : MonoBehaviour
     {
@@ -51,7 +51,7 @@ namespace DesertTribes
         private void Update()
         {
             if (_raidPanel != null && _raidPanel.activeSelf && _raidStatusText != null)
-                _raidStatusText.text = RaidSystem.Instance != null ? RaidSystem.Instance.StatusText() : "";
+                SetText(_raidStatusText, RaidSystem.Instance != null ? RaidSystem.Instance.StatusText() : "");
         }
 
         public void RefreshPanels()
@@ -70,16 +70,16 @@ namespace DesertTribes
         {
             if (_resourcesText == null) return;
             SaveData d = GameManager.Instance.Data;
-            _resourcesText.text =
+            SetText(_resourcesText,
                 "ماء " + d.water + "   |   ذهب " + d.gold + "   |   لؤلؤ " + d.pearls +
                 "   |   الجيش " + GameManager.Instance.TotalTroops +
-                "   |   غزوات ناجحة " + d.raidsWon;
+                "   |   غزوات ناجحة " + d.raidsWon);
         }
 
         private void ShowMessage(string message)
         {
             if (_messageText == null) return;
-            _messageText.text = message;
+            SetText(_messageText, message);
             _messageText.gameObject.SetActive(true);
             if (_messageRoutine != null) StopCoroutine(_messageRoutine);
             _messageRoutine = StartCoroutine(HideMessageLater());
@@ -258,6 +258,12 @@ namespace DesertTribes
             return go;
         }
 
+        // Single display point: shape + visual-order every HUD string once.
+        private static void SetText(Text text, string content)
+        {
+            if (text != null) text.text = ArabicReshaper.Fix(content);
+        }
+
         private Text MakeText(Transform parent, string content, int size, Color color,
             Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax,
             TextAnchor alignment, FontStyle style)
@@ -270,7 +276,7 @@ namespace DesertTribes
             rect.offsetMin = offsetMin;
             rect.offsetMax = offsetMax;
             Text text = go.AddComponent<Text>();
-            text.text = content;
+            SetText(text, content);
             text.font = _font;
             text.fontSize = size;
             text.color = color;

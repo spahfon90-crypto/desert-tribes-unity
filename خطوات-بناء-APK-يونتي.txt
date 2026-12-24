@@ -1,0 +1,11 @@
+بناء APK قبائل الصحراء بمحرك Unity عبر GitHub
+1) أنشئ حساب Unity مجاني من unity.com بنفس بريدك.
+2) أنشئ مستودع GitHub اسمه desert-tribes-unity وارفع محتويات المشروع لا ZIP.
+3) من Actions شغّل: Acquire activation file ثم نزّل الناتج Unity_v2022.x.alf
+4) افتح license.unity3d.com/manual وسجّل دخولك وارفع ملف .alf واختر Personal ثم نزّل ملف .ulf
+5) في المستودع: Settings ثم Secrets and variables ثم Actions وأضف:
+   UNITY_LICENSE = محتوى ملف .ulf كاملًا
+   UNITY_EMAIL = بريد حساب Unity
+   UNITY_PASSWORD = كلمة سر حساب Unity
+6) من Actions شغّل: Build Android APK وانتظر الصح الأخضر ثم نزّل desert-tribes-unity-apk وثبّت APK.
+ملاحظة: كلمة السر تبقى سرًا في GitHub ولا ترسلها لأحد ولا في المحادثة.

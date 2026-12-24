@@ -8,22 +8,75 @@ namespace DesertTribes
     {
         private static readonly Dictionary<string, Material> Cache = new Dictionary<string, Material>();
 
+        // The reference material lives in Assets/Resources, so Unity always
+        // includes it (and its Standard shader) in the build. Without it,
+        // Shader.Find("Standard") returns null in a player build because no
+        // scene material references the shader, and everything renders magenta.
+        private static Material _reference;
+        private static bool _referenceLoaded;
+
+        private static Material CreateBase(string name, Color color)
+        {
+            if (!_referenceLoaded)
+            {
+                _referenceLoaded = true;
+                _reference = Resources.Load<Material>("ShaderKeepAlive");
+            }
+            Material mat;
+            if (_reference != null && _reference.shader != null)
+            {
+                mat = new Material(_reference) { name = name };
+            }
+            else
+            {
+                Shader shader = Shader.Find("Standard")
+                    ?? Shader.Find("Legacy Shaders/Diffuse")
+                    ?? Shader.Find("Mobile/Diffuse")
+                    ?? Shader.Find("Unlit/Color")
+                    ?? Shader.Find("Sprites/Default")
+                    ?? Shader.Find("UI/Default");
+                if (shader == null)
+                {
+                    Debug.LogError("DesertTribes: no usable shader found; check GraphicsSettings Always Included Shaders.");
+                    shader = Shader.Find("Hidden/InternalErrorShader");
+                }
+                mat = new Material(shader) { name = name };
+            }
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            mat.color = color;
+            return mat;
+        }
+
         public static Material Get(string name, Color color, float smoothness = 0.05f)
         {
             if (Cache.TryGetValue(name, out Material existing)) return existing;
-            Shader shader = Shader.Find("Standard");
-            Material mat = new Material(shader) { name = name, color = color };
-            mat.SetFloat("_Glossiness", smoothness);
+            Material mat = CreateBase(name, color);
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", smoothness);
             Cache[name] = mat;
+            return mat;
+        }
+
+        public static Material Transparent(string name, Color color)
+        {
+            Material mat = CreateBase(name, color);
+            if (mat.HasProperty("_Mode")) mat.SetFloat("_Mode", 3f);
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.EnableKeyword("_ALPHABLEND_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = 3000;
             return mat;
         }
 
         public static Material Emissive(string name, Color color, float intensity = 1.6f)
         {
             if (Cache.TryGetValue(name, out Material existing)) return existing;
-            Material mat = new Material(Shader.Find("Standard")) { name = name, color = color };
+            Material mat = CreateBase(name, color);
             mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", color * intensity);
+            if (mat.HasProperty("_EmissionColor"))
+                mat.SetColor("_EmissionColor", color * intensity);
             Cache[name] = mat;
             return mat;
         }

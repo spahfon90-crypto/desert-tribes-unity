@@ -16,16 +16,25 @@ namespace DesertTribes
             RenderSettings.ambientEquatorColor = new Color(0.95f, 0.72f, 0.48f);
             RenderSettings.ambientGroundColor = new Color(0.55f, 0.40f, 0.26f);
 
-            Shader skyShader = Shader.Find("Skybox/Procedural");
+            Material skyReference = Resources.Load<Material>("SkyKeepAlive");
+            Shader skyShader = skyReference != null ? skyReference.shader
+                : Shader.Find("Skybox/Procedural");
             if (skyShader != null)
             {
-                Material sky = new Material(skyShader);
+                Material sky = skyReference != null
+                    ? new Material(skyReference) : new Material(skyShader);
                 sky.SetFloat("_SunSize", 0.06f);
                 sky.SetFloat("_AtmosphereThickness", 1.35f);
                 sky.SetColor("_SkyTint", new Color(0.98f, 0.62f, 0.38f));
                 sky.SetColor("_GroundColor", new Color(0.72f, 0.52f, 0.34f));
                 sky.SetFloat("_Exposure", 1.15f);
                 RenderSettings.skybox = sky;
+            }
+            else
+            {
+                // Never leave an error-shader skybox: fall back to the
+                // camera's solid sunset background colour.
+                RenderSettings.skybox = null;
             }
 
             GameObject sunGo = new GameObject("GoldenSun");

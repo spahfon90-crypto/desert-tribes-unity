@@ -24,10 +24,12 @@ namespace DesertTribes
                 Material sky = skyReference != null
                     ? new Material(skyReference) : new Material(skyShader);
                 sky.SetFloat("_SunSize", 0.06f);
-                sky.SetFloat("_AtmosphereThickness", 1.35f);
-                sky.SetColor("_SkyTint", new Color(0.98f, 0.62f, 0.38f));
+                sky.SetFloat("_AtmosphereThickness", 1.5f);
+                // Deeper dusk mauve so the crescent and stars read clearly
+                // against the sky while the horizon stays golden.
+                sky.SetColor("_SkyTint", new Color(0.88f, 0.52f, 0.46f));
                 sky.SetColor("_GroundColor", new Color(0.72f, 0.52f, 0.34f));
-                sky.SetFloat("_Exposure", 1.15f);
+                sky.SetFloat("_Exposure", 1.05f);
                 RenderSettings.skybox = sky;
             }
             else
@@ -45,6 +47,143 @@ namespace DesertTribes
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.75f;
             sunGo.transform.rotation = Quaternion.Euler(24f, -128f, 0f);
+
+            BuildMoonAndStars();
+        }
+
+        /// <summary>
+        /// A clear crescent moon with a soft halo and scattered stars in the
+        /// dusk sky. Built from two tiny procedural meshes (one crescent strip,
+        /// one combined star-quad mesh) with the existing emissive/transparent
+        /// Standard materials from MaterialFactory — no new shaders, no
+        /// textures, a few hundred triangles total, so it costs nothing on a
+        /// Redmi 9. Placed high beyond the village in the direction the
+        /// opening camera looks, inside the 400 m far plane.
+        /// </summary>
+        private static void BuildMoonAndStars()
+        {
+            GameObject sky = new GameObject("MoonAndStars");
+
+            // --- Crescent moon ---
+            Mesh crescent = BuildCrescentMesh(9f);
+            Vector3 moonPos = new Vector3(82f, 64f, 104f);
+            Material moonMat = MaterialFactory.Emissive("MoonCrescent",
+                new Color(1.0f, 0.93f, 0.78f), 2.6f);
+            AddSkyMesh(sky.transform, "CrescentMoon", crescent, moonMat, moonPos, 1f);
+
+            // Soft halo: two larger, faint copies stepped slightly behind.
+            Vector3 away = moonPos.normalized;
+            AddSkyMesh(sky.transform, "MoonHaloInner", crescent,
+                MaterialFactory.Transparent("MoonHaloInner",
+                    new Color(1.0f, 0.90f, 0.70f, 0.16f)),
+                moonPos + away * 1.5f, 1.22f);
+            AddSkyMesh(sky.transform, "MoonHaloOuter", crescent,
+                MaterialFactory.Transparent("MoonHaloOuter",
+                    new Color(1.0f, 0.88f, 0.68f, 0.07f)),
+                moonPos + away * 3f, 1.5f);
+
+            // --- Stars: one combined mesh of small quads on a high dome ---
+            System.Random rng = new System.Random(7);
+            const int starCount = 150;
+            Vector3[] verts = new Vector3[starCount * 4];
+            Vector3[] normals = new Vector3[starCount * 4];
+            int[] tris = new int[starCount * 6];
+            for (int i = 0; i < starCount; i++)
+            {
+                float azimuth = (float)rng.NextDouble() * Mathf.PI * 2f;
+                // Bias toward the upper sky, never near the horizon glow.
+                float elevation = Mathf.Lerp(0.45f, 1.35f, (float)rng.NextDouble());
+                Vector3 dir = new Vector3(
+                    Mathf.Cos(azimuth) * Mathf.Cos(elevation),
+                    Mathf.Sin(elevation),
+                    Mathf.Sin(azimuth) * Mathf.Cos(elevation));
+                Vector3 center = dir * 175f;
+                Vector3 right = Vector3.Cross(Vector3.up, dir).normalized;
+                if (right.sqrMagnitude < 0.01f) right = Vector3.right;
+                Vector3 up = Vector3.Cross(dir, right);
+                float s = 0.45f + (float)rng.NextDouble() * 0.75f;
+                int v = i * 4;
+                verts[v] = center - right * s - up * s;
+                verts[v + 1] = center + right * s - up * s;
+                verts[v + 2] = center + right * s + up * s;
+                verts[v + 3] = center - right * s + up * s;
+                for (int k = 0; k < 4; k++) normals[v + k] = -dir;
+                int t = i * 6;
+                tris[t] = v; tris[t + 1] = v + 2; tris[t + 2] = v + 1;
+                tris[t + 3] = v; tris[t + 4] = v + 3; tris[t + 5] = v + 2;
+            }
+            Mesh stars = new Mesh { name = "Stars" };
+            stars.vertices = verts;
+            stars.normals = normals;
+            stars.triangles = tris;
+            stars.RecalculateBounds();
+            GameObject starGo = new GameObject("Stars");
+            starGo.transform.SetParent(sky.transform, false);
+            starGo.AddComponent<MeshFilter>().sharedMesh = stars;
+            MeshRenderer starRenderer = starGo.AddComponent<MeshRenderer>();
+            starRenderer.sharedMaterial = MaterialFactory.Emissive("Stars",
+                new Color(1.0f, 0.96f, 0.88f), 2.2f);
+            starRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            starRenderer.receiveShadows = false;
+        }
+
+        private static void AddSkyMesh(Transform parent, string name, Mesh mesh,
+            Material material, Vector3 position, float scale)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = position;
+            go.transform.localScale = Vector3.one * scale;
+            // Face the village (and the opening camera) with a gentle tilt,
+            // like a crescent resting in the evening sky.
+            go.transform.LookAt(Vector3.zero);
+            go.transform.Rotate(0f, 0f, -18f, Space.Self);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            MeshRenderer renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        /// <summary>
+        /// Crescent as a triangle strip between an outer arc and an offset
+        /// inner arc that meet at the two horns. Slim and elegant: the waist
+        /// is about a fifth of the radius.
+        /// </summary>
+        private static Mesh BuildCrescentMesh(float radius)
+        {
+            const int segments = 48;
+            Vector3[] verts = new Vector3[(segments + 1) * 2];
+            Vector3[] normals = new Vector3[(segments + 1) * 2];
+            int[] tris = new int[segments * 6];
+            float innerCx = 0.15f * radius;
+            float innerR = 0.934f * radius;
+            for (int i = 0; i <= segments; i++)
+            {
+                float s = i / (float)segments;
+                float outerAngle = Mathf.Lerp(60f, 300f, s) * Mathf.Deg2Rad;
+                float innerAngle = Mathf.Lerp(68f, 292f, s) * Mathf.Deg2Rad;
+                verts[i * 2] = new Vector3(
+                    Mathf.Cos(outerAngle) * radius, Mathf.Sin(outerAngle) * radius, 0f);
+                verts[i * 2 + 1] = new Vector3(
+                    innerCx + Mathf.Cos(innerAngle) * innerR,
+                    Mathf.Sin(innerAngle) * innerR, 0f);
+                normals[i * 2] = Vector3.forward;
+                normals[i * 2 + 1] = Vector3.forward;
+                if (i < segments)
+                {
+                    int v = i * 2, t = i * 6;
+                    // Wound so the front face is +Z, toward the village.
+                    tris[t] = v; tris[t + 1] = v + 2; tris[t + 2] = v + 1;
+                    tris[t + 3] = v + 1; tris[t + 4] = v + 2; tris[t + 5] = v + 3;
+                }
+            }
+            Mesh mesh = new Mesh { name = "CrescentMoon" };
+            mesh.vertices = verts;
+            mesh.normals = normals;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         public static void BuildGround(Transform parent)
